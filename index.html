@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ff4f2e">
+<title>Re-ber Prototip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, quick, trustworthy campus companion; honest about missing data
+   IDEA: a pocket guide — real campus map filling the screen, a tear-off sheet sliding up from the bottom
+   PICTURE: the live map itself (OpenStreetMap streets & buildings / satellite), Re-ber coral pins
+   COLOUR and TYPE: white sheets, deep ink, coral brand, cobalt route & location; amber only for "waiting". Sora + Inter
+   LAYOUT: full-bleed map, floating search + chips on top, bottom sheet + tab bar; wide screens: left panel */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15151c);--panel:light-dark(#f4f4f7,#1f1f28);--ink:light-dark(#15151c,#f1f1f5);--mut:light-dark(#62626f,#a3a3b2);
+--line:light-dark(#e6e6ec,#2e2e3a);--br:#ff4f2e;--br2:#2b59ff;--pend:light-dark(#9a5a00,#ffb54d);--pendbg:light-dark(#fff3df,#3a2a10);--sh:0 6px 24px rgba(10,10,30,.16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--br2);outline-offset:2px}
+/* Leaflet core (inlined) */
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;background:light-dark(#e9eaee,#1b1b22);-webkit-tap-highlight-color:transparent;font:inherit}
+.leaflet-tile,.leaflet-marker-icon{user-select:none;-webkit-user-drag:none}
+.leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important;width:256px;height:256px;padding:0;border:0}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom{touch-action:none}
+.leaflet-tile{visibility:hidden}.leaflet-tile-loaded{visibility:inherit}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}.leaflet-map-pane svg{z-index:200}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}.leaflet-bottom{bottom:0}.leaflet-right{right:0}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:right;clear:both}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-tile,.leaflet-pan-anim .leaflet-tile{transition:none}.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-marker-icon,.leaflet-pane>svg path,.leaflet-tile-container{pointer-events:none}
+.leaflet-marker-icon.leaflet-interactive,.leaflet-pane>svg path.leaflet-interactive{pointer-events:auto;cursor:pointer}
+.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-control-attribution{background:rgba(255,255,255,.85);color:#333;font-size:10px;padding:0 6px;margin:0}
+.leaflet-control-attribution a{color:#235}
+/* App */
+.app{position:fixed;inset:0;display:grid;grid-template-rows:1fr auto}
+#map{position:absolute;inset:0}
+.top{position:absolute;left:0;right:0;top:0;z-index:1100;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;pointer-events:none}
+.top>*{pointer-events:auto}
+.sbar{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:16px;box-shadow:var(--sh);padding:4px 6px 4px 12px}
+.logo{flex:none;display:grid;place-items:center}
+.sbar input{flex:1;border:0;background:none;min-height:46px;font-size:16px;outline:none;padding:0 4px}
+.lang{flex:none;display:flex;background:var(--panel);border-radius:12px;padding:3px}
+.lang button{border:0;background:none;border-radius:9px;padding:6px 9px;min-height:36px;font:600 13px Inter}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:0;background:var(--bg);box-shadow:0 2px 8px rgba(10,10,30,.14);border-radius:999px;padding:8px 13px;min-height:40px;font-size:14px;font-weight:500;display:flex;gap:6px;align-items:center}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fab{position:absolute;right:12px;z-index:1100;display:grid;gap:8px;transition:bottom .25s}
+.fab button{width:48px;height:48px;border-radius:14px;border:0;background:var(--bg);box-shadow:var(--sh);display:grid;place-items:center}
+.fab button.on{color:var(--br2)}
+.banner{position:absolute;left:12px;right:12px;z-index:1100;top:calc(env(safe-area-inset-top) + 124px);background:var(--pendbg);color:var(--pend);border-radius:12px;padding:10px 12px;font-size:13px;box-shadow:var(--sh);display:none}
+.banner.show{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:1050;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(10,10,30,.14);display:flex;flex-direction:column;height:var(--h,34vh);transition:height .25s ease}
+.handle{border:0;background:none;padding:10px 0 4px;display:grid;place-items:center;min-height:30px;touch-action:none;cursor:ns-resize}
+.handle i{width:44px;height:5px;border-radius:3px;background:var(--line)}
+.sc{overflow-y:auto;flex:1;padding:0 18px 18px;overscroll-behavior:contain}
+nav{position:relative;z-index:1200;display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:6px 4px;min-height:56px;font-size:12px;font-weight:600;color:var(--mut);display:grid;justify-items:center;gap:2px}
+nav button[aria-current=page]{color:var(--br)}
+.mapwrap{position:relative;overflow:hidden}
+@media(min-width:900px){
+ .sheet{left:12px;right:auto;top:150px;bottom:12px;width:380px;height:auto!important;border-radius:20px;box-shadow:var(--sh)}
+ .handle{display:none}.top{right:auto;width:404px}.banner{left:404px;right:auto;width:360px;top:12px}.fab{bottom:24px!important}
+}
+h3{font:600 13px Inter;color:var(--mut);margin:14px 0 4px}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:11px 0;min-height:58px}
+.ic{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff}
+.item b{display:block;font-weight:600;font-size:15px;line-height:1.3}.item small{font-size:13px;color:var(--mut)}
+.item em{font-style:normal;font-size:12px;color:var(--br2);font-weight:600;white-space:nowrap}
+.badge{display:inline-flex;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.b-pend{background:var(--pendbg);color:var(--pend)}.b-third{background:light-dark(#eaf0ff,#1d2440);color:light-dark(#2b59ff,#8ea9ff)}
+.empty{color:var(--mut);padding:20px 0;text-align:center;font-size:14px}
+.title{display:flex;gap:12px;align-items:flex-start;margin-top:4px}
+.title h2{font:700 22px/1.2 Sora,Inter,system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+.x{margin-left:auto;flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--panel);font-size:18px}
+.acts{display:flex;gap:8px;overflow-x:auto;margin:14px 0 4px;scrollbar-width:none}
+.btn{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:9px 16px;min-height:44px;font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center}
+.btn.pri{background:var(--br2);color:#fff;border-color:var(--br2)}.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kv{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px 12px;font-size:14px;margin:12px 0}.kv dt{color:var(--mut)}.kv dd{margin:0}
+.route{background:var(--panel);border-radius:16px;padding:14px;margin-top:10px}
+.big{font:700 26px/1.1 Sora,Inter,system-ui,sans-serif;color:var(--br2)}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.tip{background:var(--pendbg);color:var(--pend);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}
+select,.field input{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+.field{display:grid;gap:4px;margin:8px 0;font-size:13px;color:var(--mut)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px;font:12px/1.4 ui-monospace,monospace;color:var(--ink)}
+.lines{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.lines span{font:600 13px Inter;border-radius:8px;padding:4px 9px;background:var(--br2);color:#fff}
+.pin{width:34px;height:42px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.3));transition:transform .15s}
+.pin.on{transform:scale(1.3) translateY(-5px)}
+.pinlab{position:absolute;left:50%;top:44px;transform:translateX(-50%);white-space:nowrap;font:600 12px Inter;color:#15151c;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+.me{width:20px;height:20px;border-radius:50%;background:var(--br2);border:3px solid #fff;box-shadow:0 0 0 6px rgba(43,89,255,.25)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:2000}
+.toast.show{opacity:1}
+.load{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mut);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="mapwrap">
+  <div id="map"><div class="load">Harita yükleniyor…</div></div>
+  <div class="top">
+   <div class="sbar">
+    <span class="logo" aria-label="re-ber"><svg width="24" height="28" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1C6.4 1 1 6.2 1 12.7 1 21 13 29 13 29s12-8 12-16.3C25 6.2 19.6 1 13 1z" fill="#ff4f2e"/><path d="M8 9h6.2a3.3 3.3 0 0 1 0 6.6H11l4.6 4.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <input id="q" type="search" autocomplete="off">
+    <div class="lang" role="group" aria-label="Dil / Language"><button data-l="tr">TR</button><button data-l="en">EN</button></div>
+   </div>
+   <div class="chips" id="chips" role="group"></div>
+  </div>
+  <div class="banner" id="banner"></div>
+  <div class="fab" id="fab">
+   <button id="layer" aria-label="Uydu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg></button>
+   <button id="loc" aria-label="Konumum"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  </div>
+  <section class="sheet" id="sheet"><button class="handle" id="handle" aria-label="Paneli büyüt/küçült"><i></i></button><div class="sc" id="sc"></div></section>
+ </div>
+ <nav id="nav"></nav>
+</div>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+/* ---------- Central translations (add a language = add one block) ---------- */
+const T={
+tr:{tag:'Cebimdeki Rehber',search:'Fakülte, kafe, durak ara…',all:'Tümü',map:'Harita',fav:'Favoriler',transit:'Ulaşım',admin:'Yönetim',
+recent:'Son aramalar',results:'Sonuçlar',noRes:'Sonuç bulunamadı. Bu yer henüz eklenmemiş olabilir — Yönetim sekmesinden ekleyebilirsin.',
+pend:'Konum bekleniyor',third:'Konum doğrulanmalı',back:'← Geri',cat:'Kategori',hours:'Saatler',info:'Bilgi',src:'Kaynak',status:'Durum',
+noHours:'Bilgi bekleniyor',addFav:'☆ Favorilere ekle',remFav:'★ Favorilerde',show:'Haritada göster',routeTitle:'Yürüyüş rotası',from:'Nereden?',
+pick:'Başlangıç noktası seç',dist:'kuş uçuşu',min:'dk',routeNote:'Tahmini süre, 80 m/dk yürüyüş hızıyla düz çizgi üzerinden hesaplanır. Gerçek yürüyüş yolları (patikalar, merdivenler, rampalar) veri olarak eklendiğinde rota yola göre çizilecek.',
+noLoc:'Bu yerin koordinatı henüz yok, bu yüzden haritada görünmüyor ve rota çizilemiyor.',
+gpsNote:'Bu önizlemede telefon konumu (GPS) kapalı; başlangıç noktasını listeden seçiyorsun. Gerçek uygulamada konum izniyle otomatik gelecek.',
+favEmpty:'Henüz favori yok. Bir yerin sayfasında ☆ simgesine dokun.',
+stops:'Kampüs durakları',stopNo:'Durak no',lines:'Umuttepe’ye giden bazı hatlar',transitNote:'Durak adları ve numaraları Kocaeli Büyükşehir Belediyesi hat sayfalarından alındı. Durakların harita konumu ve canlı sefer saatleri henüz bağlanmadı.',
+adminTitle:'Yönetim paneli (prototip)',adminNote:'Değişiklikler yalnızca bu tarayıcıda saklanır. Gerçek panelde sunucu, giriş ve yetkilendirme olacak.',
+waiting:'Bilgi bekleyen yerler',addLoc:'Konum / bilgi ekle',lat:'Enlem',lon:'Boylam',save:'Kaydet',newPlace:'Yeni yer ekle',nameTr:'Ad (Türkçe)',nameEn:'Ad (İngilizce)',
+add:'Ekle',export:'Veriyi dışa aktar (JSON)',copy:'Kopyala',copied:'Kopyalandı',saved:'Kaydedildi',bad:'Enlem/boylam geçersiz',reset:'Yerel değişiklikleri sil',
+here:'Buradasın',userAdded:'Bu tarayıcıda eklendi',places:'yer',mapped:'haritada',campSub:'Kocaeli Üniversitesi',
+c:{fac:'Fakülteler',food:'Yeme-içme',study:'Kütüphane',health:'Sağlık',service:'Hizmetler',gate:'Kapılar',transit:'Duraklar',unit:'Birimler'}},
+en:{tag:'Pocket Guide',search:'Search faculties, cafés, stops…',all:'All',map:'Map',fav:'Favourites',transit:'Transit',admin:'Admin',
+recent:'Recent searches',results:'Results',noRes:'No results. This place may not be added yet — you can add it from the Admin tab.',
+pend:'Location pending',third:'Location unverified',back:'← Back',cat:'Category',hours:'Hours',info:'Info',src:'Source',status:'Status',
+noHours:'Info pending',addFav:'☆ Add to favourites',remFav:'★ In favourites',show:'Show on map',routeTitle:'Walking route',from:'From where?',
+pick:'Choose a starting point',dist:'straight line',min:'min',routeNote:'Estimated time uses a straight line at 80 m/min walking speed. Once real footpaths (paths, stairs, ramps) are added as data, the route will follow them.',
+noLoc:'This place has no coordinates yet, so it is not on the map and no route can be drawn.',
+gpsNote:'Phone location (GPS) is off in this preview; you choose a starting point from the list. The real app will use it with your permission.',
+favEmpty:'No favourites yet. Tap ☆ on a place page.',
+stops:'Campus stops',stopNo:'Stop no.',lines:'Some lines serving Umuttepe',transitNote:'Stop names and numbers come from Kocaeli Metropolitan Municipality line pages. Stop map positions and live times are not connected yet.',
+adminTitle:'Admin panel (prototype)',adminNote:'Changes are stored only in this browser. The real panel will have a server, login and permissions.',
+waiting:'Places waiting for info',addLoc:'Add location / info',lat:'Latitude',lon:'Longitude',save:'Save',newPlace:'Add a new place',nameTr:'Name (Turkish)',nameEn:'Name (English)',
+add:'Add',export:'Export data (JSON)',copy:'Copy',copied:'Copied',saved:'Saved',bad:'Invalid latitude/longitude',reset:'Clear local changes',
+here:'You are here',userAdded:'Added in this browser',places:'places',mapped:'on map',campSub:'Kocaeli University',
+c:{fac:'Faculties',food:'Food & drink',study:'Library',health:'Health',service:'Services',gate:'Gates',transit:'Stops',unit:'Units'}}};
+
+/* ---------- Categories ---------- */
+const CAT={fac:{col:'#2b59ff',ic:'M4 10l8-5 8 5M6 10v7M10 10v7M14 10v7M18 10v7M4 19h16'},
+food:{col:'#ff4f2e',ic:'M6 8h10v5a5 5 0 0 1-10 0zM16 9h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2'},
+study:{col:'#8a3ffc',ic:'M5 5h5v14H5zM10 5h4v14h-4zM15 6l3 1-3 12-3-1'},
+health:{col:'#e0245e',ic:'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z'},
+service:{col:'#0f8a8a',ic:'M4 7h16v11H4zM4 11h16M8 15h3'},
+gate:{col:'#5b5b6b',ic:'M5 20V6l7-3 7 3v14M9 20v-6h6v6'},
+transit:{col:'#d97a00',ic:'M6 4h12v12H6zM6 11h12M8 19l1-3M16 19l-1-3M9 13.5h.01M15 13.5h.01'},
+unit:{col:'#3d6b2f',ic:'M7 3h6l4 4v14H7zM10 12h4M10 16h4'}};
+
+/* ---------- Multi-university data model ----------
+   Every place: lat/lon = null means "not found yet" (never guessed).
+   src names where the coordinate/fact came from. */
+const S={hm:'haritamap.com (3. taraf)',vy:'vymaps.com (3. taraf)',osm:'OpenStreetMap via mapcarta',kou:'kocaeli.edu.tr tanıtım sayfaları',kbb:'Kocaeli Büyükşehir Belediyesi',fsq:'Foursquare kullanıcı kaydı',koz:'Kocaeli Koz haberi (2025, doğrulanmalı)'};
+const P=(id,cat,tr,en,lat,lon,src,ntr,nen,htr,hen)=>({id,cat,name:{tr,en},lat,lon,src,note:ntr?{tr:ntr,en:nen}:null,hours:htr?{tr:htr,en:hen}:null});
+const BASE={universities:[{id:'kou',name:{tr:'Kocaeli Üniversitesi',en:'Kocaeli University'},campuses:[{id:'umuttepe',name:{tr:'Umuttepe Yerleşkesi',en:'Umuttepe Campus'},places:[
+P('muh','fac','Mühendislik Fakültesi (Dekanlık)','Faculty of Engineering (Dean’s Office)',40.820679,29.923729,S.hm+' · '+S.vy),
+P('muhB','fac','Mühendislik Fakültesi B Blok','Faculty of Engineering, Block B',40.821663,29.925083,S.hm),
+P('fefA','fac','Fen-Edebiyat Fakültesi A Blok','Faculty of Arts & Sciences, Block A',40.820953,29.920509,S.hm+' · '+S.vy),
+P('fefB','fac','Fen-Edebiyat Fakültesi B Blok','Faculty of Arts & Sciences, Block B',40.822357,29.926077,S.hm+' · wikimapia'),
+P('tek','fac','Teknoloji Fakültesi','Faculty of Technology',40.823021,29.920444,S.hm),
+P('ilt','fac','İletişim Fakültesi','Faculty of Communication',40.823521,29.923496,S.hm),
+P('huk','fac','Hukuk Fakültesi','Faculty of Law',40.821705,29.926266,S.hm),
+P('tip','fac','Tıp Fakültesi','Faculty of Medicine',40.825893,29.917747,S.hm),
+P('spor','fac','Spor Bilimleri Fakültesi','Faculty of Sport Sciences',40.8170678,29.9191987,S.vy,'Kaynakta eski adıyla “Beden Eğitimi ve Spor Yüksekokulu” olarak geçiyor.','Listed in the source under its former name, School of Physical Education and Sports.'),
+P('egt','fac','Eğitim Fakültesi','Faculty of Education',null,null,S.kou),
+P('isl','fac','İşletme Fakültesi','Faculty of Business',null,null,S.kou),
+P('sbf','fac','Sağlık Bilimleri Fakültesi','Faculty of Health Sciences',null,null,S.kou,'Binada yemekhane ve kantin bulunduğu fakülte sayfasında belirtiliyor.','The faculty page says the building has a dining hall and canteen.'),
+P('ila','fac','İlahiyat Fakültesi','Faculty of Theology',null,null,'Apple Maps listesi'),
+P('siy','fac','Siyasal Bilgiler Fakültesi','Faculty of Political Sciences',null,null,'Apple Maps listesi'),
+P('mim','fac','Mimarlık ve Tasarım Fakültesi','Faculty of Architecture & Design',null,null,'Haber kaynakları'),
+P('lib','study','Merkez Kütüphane','Central Library',40.82165,29.92178,S.osm,'Görme engelliler için özel birim bulunduğu üniversitenin öğrenci bilgi sayfasında belirtiliyor.','The university’s student info page mentions a dedicated unit for visually impaired users.'),
+P('yem','food','Sosyal Tesisler Öğrenci Yemekhanesi','Social Facilities Student Dining Hall',null,null,S.koz,null,null,'Öğle 11.30–14.00 · Akşam 17.00–20.00','Lunch 11:30–14:00 · Dinner 17:00–20:00'),
+P('mek','food','Mekstar Cafe','Mekstar Cafe',null,null,S.fsq,'Kullanıcı yorumlarına göre Teknoloji ve Mühendislik fakültelerine yakın.','Users say it is close to the Technology and Engineering faculties.'),
+P('tepe','food','Tepe Cafe & Restoran','Tepe Cafe & Restaurant',null,null,S.fsq,'Tıp Fakültesi Acil Servis yanında.','Next to the Faculty of Medicine emergency department.'),
+P('tipy','food','Tıp Fakültesi Yemekhanesi','Faculty of Medicine Dining Hall',null,null,S.fsq),
+P('sost','food','Sosyal Tesisler Kafeterya','Social Facilities Cafeteria',null,null,S.fsq),
+P('umut','food','Umut Cafe','Umut Cafe',null,null,S.fsq),
+P('hst','health','KOÜ Araştırma ve Uygulama Hastanesi','KOU Research & Training Hospital',40.82513,29.91869,S.osm),
+P('med','health','Mediko-Sosyal Sağlık Merkezi','Medico-Social Health Centre',null,null,'ects.kocaeli.edu.tr','Sosyal Tesisler binasının yanında.','Next to the Social Facilities building.'),
+P('ogr','service','Öğrenci İşleri','Student Affairs',null,null,'ects.kocaeli.edu.tr','Bilgi İşlem Daire Başkanlığı binasında.','In the IT Department (Bilgi İşlem) building.'),
+P('ptt','service','PTT Şubesi','Post Office (PTT)',null,null,S.kou),
+P('bank','service','Ziraat Bankası ve İş Bankası','Ziraat Bank & İş Bank',null,null,S.kou,'Farklı bankaların ATM’leri de bulunuyor.','ATMs of other banks are also available.'),
+P('kongre','service','Prof. Dr. Baki Komsuoğlu Kültür ve Kongre Merkezi','Baki Komsuoğlu Culture & Congress Centre',null,null,S.osm,'OSM’de kütüphanenin yaklaşık 110 m kuzeybatısında görünüyor; kesin nokta eklenecek.','OSM shows it about 110 m northwest of the library; exact point to be added.'),
+P('mescit','service','Kampüs Mescidi','Campus Masjid',null,null,S.osm),
+P('akap','gate','A Kapısı','Gate A',40.8244862,29.9213552,S.vy),
+P('bkap','gate','B Kapısı (yakını)','Gate B (nearby)',40.824097,29.925953,S.hm),
+P('detab','unit','Deneysel Tıp Araştırma ve Uygulama Birimi','Experimental Medicine Research Unit',40.823722,29.9149171,S.vy),
+P('s41003','transit','Umuttepe Peronlar','Umuttepe Platforms',null,null,S.kbb,'Durak no 41003','Stop no. 41003'),
+P('s41420','transit','Umuttepe A Kapısı durağı','Umuttepe Gate A stop',null,null,S.kbb,'Durak no 41420','Stop no. 41420'),
+P('s80215','transit','KOÜ Hastane durağı','KOU Hospital stop',null,null,S.kbb,'Durak no 80215','Stop no. 80215'),
+P('s81361','transit','Umuttepe Kreş durağı','Umuttepe Nursery stop',null,null,S.kbb,'Durak no 81361','Stop no. 81361'),
+P('s11276','transit','KOÜ Beden Eğitimi Fakültesi durağı','KOU Physical Education stop',null,null,S.kbb,'Durak no 11276','Stop no. 11276'),
+P('s80906','transit','KOÜ Kapalı Yüzme Havuzu durağı','KOU Indoor Pool stop',null,null,S.kbb,'Durak no 80906','Stop no. 80906'),
+P('s11523','transit','Umuttepe E Kapısı durağı','Umuttepe Gate E stop',null,null,S.kbb,'Durak no 11523','Stop no. 11523')
+]}]}]};
+const LINES=['10','13','20','24','33','43','53','70','73','105','115','133'];
+
+
+Object.assign(T.tr,{q:'Kampüste ara: fakülte, kafe, durak…',close:'Kapat',fromMe:'Konumum',locOff:'Konum alınamadı. Tarayıcının konum iznini aç; bu önizleme penceresinde konum kapalı olabilir.',locOut:'Kampüsün dışındasın gibi görünüyor; rota yine kuş uçuşu hesaplanır.',
+tilesOff:'Harita görüntüsü bu önizlemede yüklenemiyor (önizleme dış görsellere izin vermiyor). Yayınlanan sürümde gerçek harita ve binalar görünür; işaretler ve yakınlaştırma burada da çalışır.',sat:'Uydu',std:'Harita',away:'uzakta',noLib:'Harita kütüphanesi yüklenemedi; internet bağlantını kontrol et.'});
+Object.assign(T.en,{q:'Search campus: faculty, café, stop…',close:'Close',fromMe:'My location',locOff:'Could not get your location. Allow location in your browser; it may be off in this preview window.',locOut:'You seem to be outside the campus; the route is still a straight line.',
+tilesOff:'Map imagery can’t load in this preview (it blocks outside images). The published version shows the real map and buildings; pins and zoom work here too.',sat:'Satellite',std:'Map',away:'away',noLib:'Map library failed to load; check your connection.'});
+T.tr.gpsNote='Konum düğmesine bas; telefonun izin isteyecek. Konumun bulununca rota oradan hesaplanır.';
+T.en.gpsNote='Tap the location button; your phone will ask permission. Once found, routes start from you.';
+
+const store={get(k,d){try{const v=localStorage.getItem('reber.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('reber.'+k,JSON.stringify(v))}catch(e){}}};
+const st={lang:store.get('lang',(navigator.language||'tr').slice(0,2)==='en'?'en':'tr'),tab:'map',cat:'all',q:'',sel:null,from:'me',me:null,sat:false,h:1,
+favs:new Set(store.get('favs',[])),recent:store.get('recent',[]),edits:store.get('edits',{}),added:store.get('added',[])};
+const uni=BASE.universities[0],camp=uni.campuses[0];
+const places=()=>camp.places.map(p=>st.edits[p.id]?{...p,...st.edits[p.id]}:p).concat(st.added);
+const byId=id=>id==='me'?(st.me&&{id:'me',lat:st.me.lat,lon:st.me.lon,name:{tr:T.tr.fromMe,en:T.en.fromMe}}):places().find(p=>p.id===id);
+const t=k=>T[st.lang][k]??T.tr[k];
+const nm=p=>p.name[st.lang]||p.name.tr;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const has=p=>!!p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon);
+const norm=s=>s.toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/[̀-ͯ]/g,'');
+const $=id=>document.getElementById(id);
+const toast=m=>{const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),2200)};
+const icon=(cat,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${CAT[cat].ic}"/></svg>`;
+const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const fmtD=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',st.lang==='tr'?',':'.')+' km';
+
+/* ---------- Bottom sheet: 3 heights ---------- */
+const sheet=$('sheet'),HS=['132px','42vh','82vh'];
+const setH=i=>{st.h=Math.max(0,Math.min(2,i));sheet.style.setProperty('--h',HS[st.h]);$('fab').style.bottom=`calc(${HS[st.h]} + 12px)`;setTimeout(()=>map&&map.invalidateSize(),260)};
+let hy=null;
+$('handle').addEventListener('pointerdown',e=>{hy=e.clientY;e.currentTarget.setPointerCapture(e.pointerId)});
+$('handle').addEventListener('pointerup',e=>{if(hy===null)return;const d=e.clientY-hy;hy=null;if(Math.abs(d)<8)setH(st.h===2?0:st.h+1);else setH(st.h+(d<0?1:-1))});
+
+/* ---------- Map ---------- */
+let map=null,mk={},meMk=null,meCirc=null,line=null,tStd,tSat,tileOk=false,tileErr=0;
+const C=[40.8215,29.9215];
+function initMap(){
+  if(!window.L){$('map').innerHTML=`<div class="load">${t('noLib')}</div>`;return}
+  $('map').innerHTML='';
+  map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:13,maxZoom:19,zoomSnap:.5}).setView(C,16.5);
+  map.attributionControl.setPrefix(false);
+  tStd=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+  tSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+  [tStd,tSat].forEach(l=>{l.on('tileload',()=>{tileOk=true;$('banner').classList.remove('show')});l.on('tileerror',()=>{tileErr++;if(!tileOk&&tileErr>3){$('banner').textContent=t('tilesOff');$('banner').classList.add('show')}})});
+  tStd.addTo(map);
+  map.on('click',()=>{if(st.sel){st.sel=null;render()}});
+  map.on('zoomend',drawPins);
+  drawPins();
+}
+function pinIcon(p,on){const c=CAT[p.cat].col,lab=(on||map.getZoom()>=17.5)?`<span class="pinlab">${esc(nm(p))}</span>`:'';
+  return L.divIcon({className:'',iconSize:[34,42],iconAnchor:[17,42],html:`<svg class="pin ${on?'on':''}" viewBox="0 0 34 42"><path d="M17 1C8.2 1 1 8 1 16.6 1 28 17 41 17 41s16-13 16-24.4C33 8 25.8 1 17 1z" fill="${c}" stroke="#fff" stroke-width="2"/><g transform="translate(8 7.5) scale(.75)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${CAT[p.cat].ic}"/></g></svg>${lab}`})}
+function drawPins(){
+  if(!map)return;Object.values(mk).forEach(m=>m.remove());mk={};
+  places().filter(p=>has(p)&&(st.cat==='all'||p.cat===st.cat||p.id===st.sel)).forEach(p=>{
+    const on=p.id===st.sel;const m=L.marker([p.lat,p.lon],{icon:pinIcon(p,on),zIndexOffset:on?1000:0,keyboard:true,title:nm(p)}).addTo(map);
+    m.on('click',e=>{L.DomEvent.stopPropagation(e);openPlace(p.id,false)});mk[p.id]=m});
+  if(line){line.remove();line=null}
+  const s=st.sel&&byId(st.sel),f=byId(st.from);
+  if(has(s)&&has(f)&&s.id!==f.id)line=L.polyline([[f.lat,f.lon],[s.lat,s.lon]],{color:'#2b59ff',weight:5,dashArray:'2 10',lineCap:'round',opacity:.9}).addTo(map);
+}
+function flyTo(p){if(!map||!has(p))return;const off=window.innerWidth<900?map.getSize().y*0.18:0;const z=Math.max(map.getZoom(),17.5);const pt=map.project([p.lat,p.lon],z).add([window.innerWidth>=900?-190:0,off]);map.flyTo(map.unproject(pt,z),z,{duration:.6})}
+$('layer').onclick=()=>{if(!map)return;st.sat=!st.sat;map.removeLayer(st.sat?tStd:tSat);(st.sat?tSat:tStd).addTo(map);$('layer').classList.toggle('on',st.sat);toast(st.sat?t('sat'):t('std'))};
+let watch=null;
+$('loc').onclick=()=>{
+  if(st.me&&map){map.flyTo([st.me.lat,st.me.lon],Math.max(map.getZoom(),17.5));return}
+  if(!navigator.geolocation)return toast(t('locOff'));
+  const ok=pos=>{const{latitude:lat,longitude:lon,accuracy:acc}=pos.coords;const first=!st.me;st.me={lat,lon,acc};$('loc').classList.add('on');
+    if(map){if(!meMk){meMk=L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]}),zIndexOffset:2000}).addTo(map);meCirc=L.circle([lat,lon],{radius:acc,color:'#2b59ff',weight:1,fillOpacity:.08}).addTo(map)}else{meMk.setLatLng([lat,lon]);meCirc.setLatLng([lat,lon]).setRadius(acc)}
+      if(first){map.flyTo([lat,lon],17.5);if(hav(st.me,{lat:C[0],lon:C[1]})>2500)toast(t('locOut'))}}
+    drawPins();if(st.sel)renderSheet()};
+  try{watch=navigator.geolocation.watchPosition(ok,()=>toast(t('locOff')),{enableHighAccuracy:true,maximumAge:5000,timeout:15000})}catch(e){toast(t('locOff'))}
+};
+
+/* ---------- Sheet content ---------- */
+const sc=$('sc');
+const dist=p=>st.me&&has(p)?`<em>${fmtD(hav(st.me,p))}</em>`:'';
+const badge=p=>has(p)?`<span class="badge b-third">${t('third')}</span>`:`<span class="badge b-pend">${t('pend')}</span>`;
+const row=p=>`<button class="item" data-open="${p.id}"><span class="ic" style="background:${CAT[p.cat].col}">${icon(p.cat)}</span><span style="flex:1"><b>${esc(nm(p))}</b><small>${esc(t('c')[p.cat])}${has(p)?'':' · '+t('pend')}</small></span>${dist(p)}</button>`;
+function filtered(){const q=norm(st.q.trim());let l=places().filter(p=>(st.cat==='all'||p.cat===st.cat)&&(!q||norm(p.name.tr+' '+p.name.en+' '+(p.note?.tr||'')).includes(q)));
+  return l.sort((a,b)=>has(b)-has(a)||(st.me&&has(a)&&has(b)?hav(st.me,a)-hav(st.me,b):nm(a).localeCompare(nm(b),st.lang)))}
+function listView(){const l=filtered(),all=places(),m=all.filter(has).length;
+  const rec=!st.q&&st.recent.length?`<h3>${t('recent')}</h3>`+st.recent.map(byId).filter(Boolean).map(row).join(''):'';
+  return `${rec}<h3>${t('results')} · ${l.length}</h3>${l.map(row).join('')||`<p class="empty">${t('noRes')}</p>`}<p class="note" style="margin-top:12px">${all.length} ${t('places')} · ${m} ${t('mapped')}</p>`}
+function detailView(){
+  const p=byId(st.sel);if(!p){st.sel=null;return listView()}
+  const fav=st.favs.has(p.id);let route='';
+  if(has(p)){const starts=[...(st.me?[{id:'me',name:{tr:T.tr.fromMe,en:T.en.fromMe}}]:[]),...places().filter(x=>has(x)&&x.id!==p.id)];
+    const f=byId(st.from);let res='';
+    if(has(f)&&f.id!==p.id){const d=hav(f,p);res=`<div class="big">${fmtD(d)} · ${Math.max(1,Math.round(d/80))} ${t('min')}</div><p class="note">${t('dist')} · ${esc(nm(f))} → ${esc(nm(p))}</p>`}
+    route=`<div class="route"><b>${t('routeTitle')}</b><label class="field">${t('from')}<select id="from">${st.me?'':`<option value="me">${t('fromMe')} (—)</option>`}${starts.map(x=>`<option value="${x.id}" ${x.id===st.from?'selected':''}>${esc(nm(x))}</option>`).join('')}</select></label>${res||(!st.me&&st.from==='me'?`<p class="note">${t('gpsNote')}</p>`:'')}<p class="note">${t('routeNote')}</p></div>`}
+  else route=`<div class="tip">${t('noLoc')}</div>`;
+  return `<div class="title"><span class="ic" style="background:${CAT[p.cat].col}">${icon(p.cat)}</span><div><h2>${esc(nm(p))}</h2>${badge(p)}</div><button class="x" id="x" aria-label="${t('close')}">✕</button></div>
+  <div class="acts"><button class="btn ${fav?'on':''}" id="fav">${fav?t('remFav'):t('addFav')}</button>${has(p)?`<button class="btn pri" id="show">${t('show')}</button>`:''}${st.me&&has(p)?`<span class="btn" style="border:0">${fmtD(hav(st.me,p))} ${t('away')}</span>`:''}</div>
+  <dl class="kv"><dt>${t('cat')}</dt><dd>${esc(t('c')[p.cat])}</dd><dt>${t('hours')}</dt><dd>${p.hours?esc(p.hours[st.lang]||p.hours.tr):`<span style="color:var(--pend)">${t('noHours')}</span>`}</dd>
+  ${p.note?`<dt>${t('info')}</dt><dd>${esc(p.note[st.lang]||p.note.tr)}</dd>`:''}<dt>${t('src')}</dt><dd>${esc(p.user?t('userAdded'):p.src)}</dd></dl>${route}`}
+function favView(){const l=[...st.favs].map(byId).filter(Boolean);return `<h3>${t('fav')}</h3>${l.map(row).join('')||`<p class="empty">${t('favEmpty')}</p>`}`}
+function transitView(){const s=places().filter(p=>p.cat==='transit');return `<h3>${t('lines')}</h3><div class="lines">${LINES.map(l=>`<span>${l}</span>`).join('')}</div><h3>${t('stops')}</h3>${s.map(row).join('')}<p class="note" style="margin-top:12px">${t('transitNote')}</p>`}
+function adminView(){const w=places().filter(p=>!has(p)||!p.hours);
+  return `<h3>${t('adminTitle')}</h3><p class="tip">${t('adminNote')}</p><h3>${t('waiting')} · ${w.length}</h3>
+  <form id="fEdit"><label class="field">${t('addLoc')}<select id="eId">${w.map(p=>`<option value="${p.id}">${esc(nm(p))}${has(p)?'':' · '+t('pend')}</option>`).join('')}</select></label>
+  <div class="g2"><label class="field">${t('lat')}<input id="eLat" inputmode="decimal" placeholder="40.82…"></label><label class="field">${t('lon')}<input id="eLon" inputmode="decimal" placeholder="29.92…"></label></div>
+  ${st.me?`<button type="button" class="btn" id="useMe">📍 ${t('fromMe')}</button>`:''}
+  <label class="field">${t('hours')}<input id="eH" placeholder="08.00–17.00"></label><button class="btn pri">${t('save')}</button></form>
+  <h3 style="margin-top:22px">${t('newPlace')}</h3><form id="fNew"><div class="g2"><label class="field">${t('nameTr')}<input id="nTr" required></label><label class="field">${t('nameEn')}<input id="nEn"></label></div>
+  <label class="field">${t('cat')}<select id="nCat">${Object.keys(CAT).map(c=>`<option value="${c}">${esc(t('c')[c])}</option>`).join('')}</select></label>
+  <div class="g2"><label class="field">${t('lat')}<input id="nLat" inputmode="decimal"></label><label class="field">${t('lon')}<input id="nLon" inputmode="decimal"></label></div><button class="btn pri">${t('add')}</button></form>
+  <h3 style="margin-top:22px">${t('export')}</h3><textarea id="json" readonly>${esc(JSON.stringify({university:uni.id,campus:camp.id,edits:st.edits,added:st.added},null,1))}</textarea>
+  <div class="acts"><button class="btn" id="cp">${t('copy')}</button><button class="btn" id="rs">${t('reset')}</button></div>`}
+function renderSheet(){sc.innerHTML=st.tab==='map'?(st.sel?detailView():listView()):({fav:favView,transit:transitView,admin:adminView})[st.tab]()}
+function render(){
+  document.documentElement.lang=st.lang;$('q').placeholder=t('q');$('q').value=st.q;
+  document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.lang));
+  $('chips').innerHTML=['all',...Object.keys(CAT)].map(c=>`<button data-cat="${c}" aria-pressed="${st.cat===c}">${c==='all'?'':icon(c,16)}${esc(c==='all'?t('all'):t('c')[c])}</button>`).join('');
+  $('nav').innerHTML=[['map','M9 4l6 2 5-2v14l-5 2-6-2-5 2V6zM9 4v14M15 6v14'],['fav','M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z'],['transit',CAT.transit.ic],['admin','M4 6h16M4 12h16M4 18h10']].map(([k,d])=>`<button data-tab="${k}" ${st.tab===k?'aria-current="page"':''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>${t(k)}</button>`).join('');
+  renderSheet();drawPins();
+}
+function openPlace(id,fly=true){st.sel=id;st.tab='map';st.recent=[id,...st.recent.filter(x=>x!==id)].slice(0,5);store.set('recent',st.recent);if(!byId(st.from)&&st.from!=='me')st.from='me';render();if(st.h<1)setH(1);sc.scrollTo(0,0);if(fly)flyTo(byId(id))}
+
+/* ---------- Events ---------- */
+document.querySelector('.lang').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.lang=b.dataset.l;store.set('lang',st.lang);render()});
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.tab;st.sel=null;render();if(st.h<1)setH(1)});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cat=b.dataset.cat;st.tab='map';st.sel=null;render();if(st.h<1)setH(1)});
+$('q').addEventListener('input',e=>{st.q=e.target.value;st.tab='map';st.sel=null;renderSheet();$('nav').querySelectorAll('button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.tab==='map'))});
+$('q').addEventListener('focus',()=>{if(st.h<1)setH(1)});
+sc.addEventListener('change',e=>{if(e.target.id==='from'){st.from=e.target.value;renderSheet();drawPins()}});
+sc.addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]');if(o)return openPlace(o.dataset.open);
+  const id=e.target.closest('button')?.id;
+  if(id==='x'){st.sel=null;render()}
+  else if(id==='fav'){st.favs.has(st.sel)?st.favs.delete(st.sel):st.favs.add(st.sel);store.set('favs',[...st.favs]);renderSheet()}
+  else if(id==='show'){flyTo(byId(st.sel));if(window.innerWidth<900)setH(0)}
+  else if(id==='useMe'&&st.me){$('eLat').value=st.me.lat.toFixed(6);$('eLon').value=st.me.lon.toFixed(6)}
+  else if(id==='cp'){const v=$('json').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast(t('copied')),()=>$('json').select())}
+  else if(id==='rs'){st.edits={};st.added=[];store.set('edits',{});store.set('added',[]);render()}
+});
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return Number.isFinite(n)?n:null};
+const okLL=(a,b)=>a!==null&&b!==null&&a>40.80&&a<40.84&&b>29.90&&b<29.94;
+sc.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='fEdit'){const id=$('eId').value,la=num($('eLat').value),lo=num($('eLon').value),h=$('eH').value.trim(),ch={};
+    if($('eLat').value||$('eLon').value){if(!okLL(la,lo))return toast(t('bad'));ch.lat=la;ch.lon=lo}
+    if(h)ch.hours={tr:h,en:h};if(!Object.keys(ch).length)return;
+    const a=st.added.find(p=>p.id===id);if(a)Object.assign(a,ch);else st.edits[id]={...st.edits[id],...ch};
+    store.set('edits',st.edits);store.set('added',st.added);render();toast(t('saved'))}
+  if(e.target.id==='fNew'){const tr=$('nTr').value.trim(),la=num($('nLat').value),lo=num($('nLon').value);if(!tr)return;
+    if(($('nLat').value||$('nLon').value)&&!okLL(la,lo))return toast(t('bad'));const ok=okLL(la,lo);
+    st.added.push({id:'u'+Date.now(),cat:$('nCat').value,name:{tr,en:$('nEn').value.trim()||tr},lat:ok?la:null,lon:ok?lo:null,src:'',user:true,note:null,hours:null});
+    store.set('added',st.added);render();toast(t('saved'))}
+});
+setH(window.innerWidth<900?1:1);initMap();render();
+}
+</script>
+</body>
+</html>
